@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.27;
 
 import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
-import {SepoliaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
-contract CloakedEnergyExchange is SepoliaConfig
+contract CloakedEnergyExchange is ZamaEthereumConfig
 {
     function version() external pure returns (string memory)
     {
-        return "CloakedEnergyExchange/1.0.0";
+        return "CloakedEnergyExchange/2.0.0";
     }
 
     enum ListingStatus {
@@ -242,12 +242,14 @@ contract CloakedEnergyExchange is SepoliaConfig
             offer.isLeading = offer.meetsMinimum;
             listing.topOffer = offerAmount;
             listing.topBidder = msg.sender;
+            FHE.allowThis(listing.topOffer);
         }
         else
         {
             ebool isHigher = FHE.gt(offerAmount, listing.topOffer);
             offer.isLeading = FHE.and(offer.meetsMinimum, isHigher);
             listing.topOffer = FHE.select(offer.isLeading, offerAmount, listing.topOffer);
+            FHE.allowThis(listing.topOffer);
 
             if (listing.offerCount > 0)
             {
@@ -358,7 +360,7 @@ contract CloakedEnergyExchange is SepoliaConfig
             ListingStatus status,
             uint256 openedAt,
             uint256 closesAt,
-            uint256 offerCount,
+            uint256 _offerCount,
             address topBidder,
             bool hasTopBid
         )
