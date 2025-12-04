@@ -4,6 +4,14 @@ import { Contract, BrowserProvider } from 'ethers';
 import { CLOAKED_ENERGY_EXCHANGE_ABI, CONTRACT_ADDRESS } from '@/lib/contractABI';
 import { encryptUint64, initializeFHE } from '@/lib/fhe';
 import { toast } from 'sonner';
+import {
+  toastTxPending,
+  toastTxSuccess,
+  toastTxError,
+  toastUserRejected,
+  toastEncrypting,
+  dismissEncrypting
+} from '@/lib/toast-utils';
 
 export const useCloakedEnergy = () => {
   const { address } = useAccount();
@@ -24,6 +32,8 @@ export const useCloakedEnergy = () => {
     }
 
     setIsLoading(true);
+    let txHash: `0x${string}` | undefined;
+
     try {
       const contract = await getContract();
       const listingInfo = await contract.getListingInfo(listingId);
@@ -34,20 +44,32 @@ export const useCloakedEnergy = () => {
         throw new Error('Suppliers cannot offer on their own listings');
       }
 
-      toast.info('Encrypting offer...');
+      toastEncrypting();
       await initializeFHE();
+      const encrypted = await encryptUint64(offerAmount, address);
+      dismissEncrypting();
 
-      const encrypted = await encryptUint64(offerAmount, CONTRACT_ADDRESS, address);
+      const tx = await contract.submitOffer(listingId, encrypted.handle, encrypted.proof);
+      txHash = tx.hash as `0x${string}`;
+      toastTxPending(txHash, 'Submitting encrypted offer...');
 
-      toast.info('Submitting offer...');
-      const tx = await contract.submitOffer(listingId, encrypted.data, encrypted.signature);
-      await tx.wait();
+      const receipt = await tx.wait();
 
-      toast.success('Offer submitted successfully');
+      if (receipt.status === 1) {
+        toastTxSuccess(txHash, 'Offer submitted successfully');
+      } else {
+        toastTxError(txHash, 'Transaction reverted');
+      }
+
       return tx;
     } catch (error: any) {
-      const errorMsg = error.message || 'Offer submission failed';
-      toast.error(errorMsg);
+      dismissEncrypting();
+
+      if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
+        toastUserRejected();
+      } else {
+        toastTxError(txHash, error);
+      }
       throw error;
     } finally {
       setIsLoading(false);
@@ -67,9 +89,12 @@ export const useCloakedEnergy = () => {
     }
 
     setIsLoading(true);
+    let txHash: `0x${string}` | undefined;
+
     try {
       const contract = await getContract();
       const durationSeconds = durationInDays * 24 * 60 * 60;
+
       const tx = await contract.createListingPlaintext(
         energyType,
         details,
@@ -77,11 +102,132 @@ export const useCloakedEnergy = () => {
         durationSeconds,
         minPrice
       );
-      await tx.wait();
-      toast.success('Listing created');
+      txHash = tx.hash as `0x${string}`;
+      toastTxPending(txHash, 'Creating listing...');
+
+      const receipt = await tx.wait();
+
+      if (receipt.status === 1) {
+        toastTxSuccess(txHash, 'Listing created successfully');
+      } else {
+        toastTxError(txHash, 'Transaction reverted');
+      }
+
       return tx;
     } catch (error: any) {
-      toast.error(error.message || 'Creation failed');
+      if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
+        toastUserRejected();
+      } else {
+        toastTxError(txHash, error);
+      }
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [address, getContract]);
+
+  const finalizeListing = useCallback(async (listingId: number) => {
+    if (!address) {
+      toast.error('Connect wallet first');
+      return;
+    }
+
+    setIsLoading(true);
+    let txHash: `0x${string}` | undefined;
+
+    try {
+      const contract = await getContract();
+      const tx = await contract.finalizeListing(listingId);
+      txHash = tx.hash as `0x${string}`;
+      toastTxPending(txHash, 'Finalizing listing...');
+
+      const receipt = await tx.wait();
+
+      if (receipt.status === 1) {
+        toastTxSuccess(txHash, 'Listing finalized successfully');
+      } else {
+        toastTxError(txHash, 'Transaction reverted');
+      }
+
+      return tx;
+    } catch (error: any) {
+      if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
+        toastUserRejected();
+      } else {
+        toastTxError(txHash, error);
+      }
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [address, getContract]);
+
+  const cancelListing = useCallback(async (listingId: number) => {
+    if (!address) {
+      toast.error('Connect wallet first');
+      return;
+    }
+
+    setIsLoading(true);
+    let txHash: `0x${string}` | undefined;
+
+    try {
+      const contract = await getContract();
+      const tx = await contract.cancelListing(listingId);
+      txHash = tx.hash as `0x${string}`;
+      toastTxPending(txHash, 'Cancelling listing...');
+
+      const receipt = await tx.wait();
+
+      if (receipt.status === 1) {
+        toastTxSuccess(txHash, 'Listing cancelled');
+      } else {
+        toastTxError(txHash, 'Transaction reverted');
+      }
+
+      return tx;
+    } catch (error: any) {
+      if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
+        toastUserRejected();
+      } else {
+        toastTxError(txHash, error);
+      }
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [address, getContract]);
+
+  const withdrawOffer = useCallback(async (offerId: number) => {
+    if (!address) {
+      toast.error('Connect wallet first');
+      return;
+    }
+
+    setIsLoading(true);
+    let txHash: `0x${string}` | undefined;
+
+    try {
+      const contract = await getContract();
+      const tx = await contract.withdrawOffer(offerId);
+      txHash = tx.hash as `0x${string}`;
+      toastTxPending(txHash, 'Withdrawing offer...');
+
+      const receipt = await tx.wait();
+
+      if (receipt.status === 1) {
+        toastTxSuccess(txHash, 'Offer withdrawn');
+      } else {
+        toastTxError(txHash, 'Transaction reverted');
+      }
+
+      return tx;
+    } catch (error: any) {
+      if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
+        toastUserRejected();
+      } else {
+        toastTxError(txHash, error);
+      }
       throw error;
     } finally {
       setIsLoading(false);
@@ -93,5 +239,13 @@ export const useCloakedEnergy = () => {
     return await contract.getListingInfo(listingId);
   }, [getContract]);
 
-  return { submitOffer, createListing, getListingInfo, isLoading };
+  return {
+    submitOffer,
+    createListing,
+    finalizeListing,
+    cancelListing,
+    withdrawOffer,
+    getListingInfo,
+    isLoading
+  };
 };
