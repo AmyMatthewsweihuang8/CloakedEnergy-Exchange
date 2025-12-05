@@ -1,14 +1,42 @@
+# Dependencies
 node_modules/
+frontend/node_modules/
+
+# Build output
 dist/
-cache/
+frontend/dist/
 artifacts/
+cache/
 typechain-types/
+fhevmTemp/
+
+# Environment
 .env
 .env.local
-*.log
-.DS_Store
-coverage/
-frontend/node_modules/
-frontend/dist/
 frontend/.env
 frontend/.env.local
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Coverage
+coverage/
+
+# Lock files (use npm)
+yarn.lock
+bun.lockb
+frontend/yarn.lock
+frontend/bun.lockb
+
+# Vercel
+.vercel/
